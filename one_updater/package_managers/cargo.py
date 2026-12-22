@@ -18,11 +18,13 @@ class CargoManager(PackageManager):
             return None
         # Headers look like "name v1.0:" and, for git, path or other registry
         # sources, "name v1.0 (source):".
-        return {
-            line.split()[0]: " (" not in line
-            for line in (stdout or "").splitlines()
-            if line.endswith(":")
-        }
+        crates: dict[str, bool] = {}
+        for line in (stdout or "").splitlines():
+            if line.endswith(":"):
+                name = line.split()[0]
+                # A name with any other source is never safe to reinstall.
+                crates[name] = crates.get(name, True) and " (" not in line
+        return crates
 
     def upgrade(self) -> bool:
         """Reinstall every crates.io package to pick up new versions."""
@@ -50,6 +52,18 @@ class CargoManager(PackageManager):
         if not self.is_available():
             return False
         return self.run_command(["cargo", "install", name])
+
+    def list_managed_binaries(self) -> list[str]:
+        """Return the executables of every installed crate, from any source."""
+        if not self.is_available():
+            return []
+        ok, stdout, _ = self.run_command_with_output(["cargo", "install", "--list"])
+        if not ok:
+            return []
+        # Executables are the indented lines under each crate header.
+        return [
+            line.strip() for line in (stdout or "").splitlines() if line.startswith(" ")
+        ]
 
     def is_package_installed(self, name: str) -> bool:
         """Check whether a crate is installed from any source."""

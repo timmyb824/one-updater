@@ -148,6 +148,23 @@ class TestCargoNonRegistryCrates:
     def test_import_still_sees_them_as_installed(self) -> None:
         assert self._manager().is_package_installed("a0token") is True
 
+    def test_name_with_any_non_registry_source_is_skipped(self) -> None:
+        """One name from two sources must not be reinstalled from crates.io."""
+        manager = CargoManager()
+        listing = "x v1.0.0 (/src/x):\n    x-dev\nx v2.0.0:\n    x\n"
+        with (
+            patch.object(
+                manager, "run_command_with_output", return_value=(True, listing, "")
+            ),
+            patch.object(manager, "run_command") as run,
+        ):
+            assert manager.upgrade() is True
+        run.assert_not_called()
+
+    def test_binaries_of_every_source_are_managed(self) -> None:
+        """Skipped crates must not show up as unmanaged binaries in export."""
+        assert self._manager().list_managed_binaries() == ["bat", "a0token", "mine"]
+
 
 class TestGem:
     """gem exits 0 even when some gems fail to install."""
@@ -234,9 +251,10 @@ class TestGo:
                 manager,
                 "run_command_with_output",
                 side_effect=[(False, "", "boom"), (True, "", "")],
-            ),
+            ) as run,
         ):
             assert manager.upgrade() is False
+        assert run.call_count == 2
 
     def test_installs_the_recorded_package_path(self, tmp_path) -> None:
         """Regression: the module path (golang.org/x/tools) is not installable."""
