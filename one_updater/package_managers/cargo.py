@@ -1,78 +1,37 @@
 """cargo package manager implementation."""
 
-import logging
-import subprocess
 from typing import Optional
 
 from .base import PackageManager
 
 
 class CargoManager(PackageManager):
-    """Manager for cargo packages."""
+    """Manager for cargo-installed packages (``cargo install``)."""
 
-    def is_available(self) -> bool:
-        """Check if cargo is available."""
-        return self.run_command(["which", "cargo"])
+    name = "cargo"
+    binary = "cargo"
 
-    def update(self) -> bool:
-        """Update cargo package lists."""
-        if not self.is_available():
-            return False
-        return self.run_command(self.commands.get("update", ["rustup", "update"]))
+    def _installed_crates(self) -> Optional[list[str]]:
+        """Return installed crate names, or None if ``cargo install --list`` fails."""
+        ok, stdout, _ = self.run_command_with_output(["cargo", "install", "--list"])
+        if not ok:
+            return None
+        return [line.split()[0] for line in (stdout or "").splitlines() if ":" in line]
 
     def upgrade(self) -> bool:
-        """Upgrade cargo packages."""
-        if not self.is_available():
-            logging.info("cargo is not installed. Skipping.")
+        """Reinstall every cargo-installed package to pick up new versions."""
+        packages = self._installed_crates()
+        if packages is None:
+            self.output.append("cargo install --list failed")
             return False
-
-        success = True
-        # First update rustup
-        success &= self.run_command(self.commands.get("update", ["rustup", "update"]))
-
-        # Check if upgrade command is configured (even if empty list)
-        if "upgrade" not in self.commands:
-            logging.info("cargo upgrade command not configured. Skipping.")
-            return success
-
-        # Get list of installed packages
-        try:
-            result = subprocess.run(
-                ["cargo", "install", "--list"],
-                capture_output=True,
-                text=True,
-                check=True,
-            )
-            # Parse output to get package names
-            # Output format is like:
-            # package-name v1.2.3:
-            #     package-name
-            packages = []
-            for line in result.stdout.split("\n"):
-                if ":" in line:  # This line contains a package name
-                    package = line.split(" ")[0].strip()
-                    packages.append(package)
-
-            # Update each package
-            for package in packages:
-                if self.verbose:
-                    logging.info(f"Updating cargo package: {package}")
-                success &= self.run_command(["cargo", "install", package])
-
-        except subprocess.CalledProcessError:
-            logging.error("Failed to list cargo packages")
-            success = False
-
-        return success
+        results = [self.run_command(["cargo", "install", pkg]) for pkg in packages]
+        return all(results)
 
     def list_packages(self) -> Optional[list[str]]:
         """Return all cargo-installed package names."""
         if not self.is_available():
             return None
-        ok, stdout, _ = self.run_command_with_output(["cargo", "install", "--list"])
-        if not ok or not stdout:
-            return []
-        return [line.split()[0] for line in stdout.splitlines() if ":" in line]
+        return self._installed_crates() or []
 
     def install_package(self, name: str) -> bool:
         """Install a cargo package by name."""

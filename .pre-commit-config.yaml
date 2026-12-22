@@ -1,11 +1,11 @@
 repos:
 -   repo: https://gitlab.com/vojko.pribudic.foss/pre-commit-update
-    rev: v0.9.0
+    rev: v0.10.0
     hooks:
     -   id: pre-commit-update
 
 -   repo: https://github.com/sourcery-ai/sourcery
-    rev: v1.45.0
+    rev: v1.46.0
     hooks:
     -   id: sourcery
         # * review only changed lines:
@@ -13,20 +13,20 @@ repos:
         args: [--diff=git diff HEAD, --no-summary, one_updater/]
 
 -   repo: https://github.com/psf/black
-    rev: 26.5.1
+    rev: 26.12.0
     hooks:
     -   id: black
         language_version: python3
 
 -   repo: https://github.com/pycqa/isort
-    rev: 9.0.1
+    rev: 9.0.2
     hooks:
     -   id: isort
         args: ["--profile", "black"]
 
 -   repo: https://github.com/astral-sh/uv-pre-commit
     # uv version.
-    rev: 0.12.10
+    rev: 0.14.0
     hooks:
     -   id: uv-lock
     -   id: uv-export
@@ -54,7 +54,7 @@ repos:
     -   id: ripsecrets
 
 -   repo: https://github.com/trufflesecurity/trufflehog
-    rev: v3.97.4
+    rev: v3.100.2
     hooks:
     -   id: trufflehog
         name: TruffleHog

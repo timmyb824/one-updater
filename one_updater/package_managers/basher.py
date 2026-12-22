@@ -1,49 +1,31 @@
 """basher package manager implementation."""
 
-import logging
 import os
-import subprocess
 
 from .base import PackageManager
 
 
 class BasherManager(PackageManager):
-    """
-    Basher package manager implementation.
-    """
+    """Manager for basher packages."""
 
-    def is_available(self) -> bool:
-        return self.run_command(["which", "basher"])
-
-    def update(self) -> bool:
-        """Update Homebrew package lists."""
-        if not self.is_available():
-            return False
-        return self.run_command(
-            self.commands.get("update", ["bash", "-c", "cd ~/.basher && git pull"])
-        )
+    name = "basher"
+    binary = "basher"
 
     def upgrade(self) -> bool:
-        if not self.is_available():
-            logging.info("basher is not installed. Skipping.")
+        """Pull basher itself, then upgrade each outdated package."""
+        if not self.run_command(["bash", "-c", "cd ~/.basher && git pull"]):
             return False
-
-        success = True
-        try:
-            result = subprocess.run(
-                ["basher", "outdated"], capture_output=True, text=True, check=True
-            )
-            outdated_packages = (
-                result.stdout.strip().split("\n") if result.stdout else []
-            )
-            upgrade_command = self.commands.get("upgrade", ["basher", "upgrade"])
-            for package in outdated_packages:
-                cmd = upgrade_command + [package]
-                success &= self.run_command(cmd)
-        except subprocess.CalledProcessError:
-            logging.error("Failed to get outdated basher packages")
-            success = False
-        return success
+        ok, stdout, _ = self.run_command_with_output(["basher", "outdated"])
+        if not ok:
+            self.output.append("basher outdated failed")
+            return False
+        outdated = [
+            line.strip() for line in (stdout or "").splitlines() if line.strip()
+        ]
+        results = [
+            self.run_command(["basher", "upgrade", package]) for package in outdated
+        ]
+        return all(results)
 
     def list_packages(self) -> list[str] | None:
         """Return all basher-installed packages as user/package strings."""

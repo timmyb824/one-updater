@@ -6,27 +6,11 @@ from .base import PackageManager
 
 
 class GhCliManager(PackageManager):
-    """Manager for GitHub CLI."""
+    """Manager for GitHub CLI extensions."""
 
-    def is_available(self) -> bool:
-        """Check if gh is available."""
-        return self.run_command(["which", "gh"])
-
-    def update(self) -> bool:
-        """Update GitHub CLI."""
-        if not self.is_available():
-            return False
-        return self.run_command(
-            self.commands.get("update", ["gh", "extension", "upgrade", "--all"])
-        )
-
-    def upgrade(self) -> bool:
-        """Upgrade GitHub CLI extensions."""
-        if not self.is_available():
-            return False
-        return self.run_command(
-            self.commands.get("upgrade", ["gh", "extension", "upgrade", "--all"])
-        )
+    name = "gh-cli"
+    binary = "gh"
+    upgrade_commands = [["gh", "extension", "upgrade", "--all"]]
 
     def list_packages(self) -> Optional[list[str]]:
         """Return all installed gh extension owner/repo identifiers."""
