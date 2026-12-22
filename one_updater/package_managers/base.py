@@ -34,10 +34,15 @@ class PackageManager:
         if not command:
             return True
         self.output.append(f"$ {' '.join(command)}")
-        passthrough = self.interactive or self.stream_output or command[0] == "sudo"
+        # sudo/interactive commands need the real terminal for password prompts,
+        # so their output cannot be teed into the log.
+        needs_terminal = self.interactive or command[0] == "sudo"
+        passthrough = needs_terminal or self.stream_output
         try:
-            if passthrough:
+            if needs_terminal:
                 subprocess.run(command, check=True)
+            elif self.stream_output:
+                self._run_and_tee(command)
             else:
                 result = subprocess.run(
                     command, capture_output=True, text=True, check=True
@@ -52,6 +57,17 @@ class PackageManager:
         except FileNotFoundError:
             self.output.append(f"command not found: {command[0]}")
             return False
+
+    def _run_and_tee(self, command: list[str]) -> None:
+        """Run a command, echoing each output line live and recording it."""
+        with subprocess.Popen(
+            command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+        ) as process:
+            for line in process.stdout or []:
+                print(line, end="", flush=True)
+                self.output.append(line.rstrip("\n"))
+        if process.returncode:
+            raise subprocess.CalledProcessError(process.returncode, command)
 
     def run_command_with_output(
         self, command: list[str]

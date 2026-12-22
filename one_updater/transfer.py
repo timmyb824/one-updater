@@ -7,6 +7,7 @@ from typing import Optional
 
 import yaml
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from one_updater.package_managers.registry import PackageManagerRegistry
@@ -216,12 +217,19 @@ def import_packages(
             if dry_run:
                 table.add_row(name, package, "[blue]would install[/blue]")
                 continue
+            seen = len(manager.output)
             if manager.install_package(package):
                 summary[name]["installed"] += 1
                 table.add_row(name, package, "[green]installed[/green]")
             else:
                 summary[name]["failed"] += 1
                 table.add_row(name, package, "[red]failed[/red]")
+                status_console.print(
+                    f"[red]--- {escape(name)} {escape(package)} output ---[/red]"
+                )
+                status_console.print(
+                    "\n".join(manager.output[seen:]), markup=False, highlight=False
+                )
 
     if not summary:
         console.print(

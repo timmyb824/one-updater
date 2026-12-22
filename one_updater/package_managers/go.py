@@ -59,9 +59,10 @@ class GoManager(PackageManager):
         if binary in self.SPECIAL_CASES:
             package_path = self.SPECIAL_CASES[binary]
 
-        ok, _, stderr = self.run_command_with_output(
-            ["go", "install", f"{package_path}@latest"]
-        )
+        command = ["go", "install", f"{package_path}@latest"]
+        ok, stdout, stderr = self.run_command_with_output(command)
+        self.output.append(f"$ {' '.join(command)}")
+        self.output.extend(filter(None, [stdout, stderr]))
         if ok:
             return True
 

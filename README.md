@@ -29,9 +29,10 @@ one-updater -v                 # stream command output live
 one-updater list               # show which managers were detected
 ```
 
-A run prints a results table and writes the full output of every manager to
+A run prints a results table and writes the output of every manager to
 `~/.local/state/one-updater/last-run.log`. Output is shown on screen only for
-managers that fail. The exit code is non-zero if any manager failed.
+managers that fail. Managers that prompt for a password (sudo, brew) use your
+real terminal, so the log holds only their commands and exit codes. The exit code is non-zero if any manager failed.
 
 Naming a manager with `-o` that is not installed is an error; the default run
 just lists missing managers as skipped.

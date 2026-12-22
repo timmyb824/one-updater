@@ -68,8 +68,11 @@ class TestCargo:
 
     def test_reinstalls_each_package(self) -> None:
         manager = CargoManager()
+        listing = "ripgrep v1.0.0:\n    rg\nbat v2.0.0:\n    bat\n"
         with (
-            patch.object(manager, "list_packages", return_value=["ripgrep", "bat"]),
+            patch.object(
+                manager, "run_command_with_output", return_value=(True, listing, "")
+            ),
             patch.object(manager, "run_command", return_value=True) as run,
         ):
             assert manager.upgrade() is True
@@ -80,12 +83,31 @@ class TestCargo:
 
     def test_one_failure_still_attempts_the_rest(self) -> None:
         manager = CargoManager()
+        listing = "a v1:\n    a\nb v1:\n    b\n"
         with (
-            patch.object(manager, "list_packages", return_value=["a", "b"]),
+            patch.object(
+                manager, "run_command_with_output", return_value=(True, listing, "")
+            ),
             patch.object(manager, "run_command", side_effect=[False, True]) as run,
         ):
             assert manager.upgrade() is False
         assert len(run.call_args_list) == 2
+
+    def test_listing_failure_is_a_failed_upgrade(self) -> None:
+        """Regression: an unreadable crate list used to count as success."""
+        manager = CargoManager()
+        with patch.object(
+            manager, "run_command_with_output", return_value=(False, "", "boom")
+        ):
+            assert manager.upgrade() is False
+        assert "cargo install --list failed" in "\n".join(manager.output)
+
+    def test_no_crates_is_success(self) -> None:
+        manager = CargoManager()
+        with patch.object(
+            manager, "run_command_with_output", return_value=(True, "", "")
+        ):
+            assert manager.upgrade() is True
 
 
 class TestPip:
@@ -200,6 +222,17 @@ class TestGo:
             "install",
             "example.com/tool/cmd/tool@latest",
         ]
+
+    def test_install_output_is_logged(self, tmp_path) -> None:
+        """Regression: go install output used to be dropped from the run log."""
+        manager = self._manager_with_bin_dir(tmp_path, ["staticcheck"])
+        with patch.object(
+            manager, "run_command_with_output", return_value=(False, "", "kaboom")
+        ):
+            manager.upgrade()
+        joined = "\n".join(manager.output)
+        assert "$ go install honnef.co/go/tools/cmd/staticcheck@latest" in joined
+        assert "kaboom" in joined
 
     def test_missing_bin_dir_is_success(self, tmp_path) -> None:
         manager = GoManager()

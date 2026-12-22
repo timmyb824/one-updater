@@ -25,6 +25,7 @@ def _make_pm(
     pm.is_available.return_value = available
     pm.list_packages.return_value = packages
     pm.list_managed_binaries.return_value = []
+    pm.output = []
     pm.is_package_installed.side_effect = lambda name: name in (packages or [])
     if failed_packages:
         pm.install_package.side_effect = lambda name: name not in failed_packages
@@ -179,6 +180,14 @@ class TestImportPackages:
         with _patch_registry(pm):
             import_packages(self._write(tmp_path, {"cargo": ["bat", "fd"]}))
         assert "1 failed" in capsys.readouterr().out
+
+    def test_failed_install_shows_captured_output(self, tmp_path, capsys) -> None:
+        """Regression: a failed install must explain itself."""
+        pm = _make_pm(True, [])
+        pm.install_package.side_effect = lambda name: pm.output.append("boom") or False
+        with _patch_registry(pm):
+            import_packages(self._write(tmp_path, {"pip": ["x"]}))
+        assert "boom" in capsys.readouterr().err
 
     def test_manager_filter(self, tmp_path) -> None:
         brew, cargo = _make_pm(True, []), _make_pm(True, [])

@@ -95,13 +95,23 @@ def test_sudo_command_inherits_terminal() -> None:
     assert "capture_output" not in run.call_args.kwargs
 
 
-def test_stream_output_inherits_terminal() -> None:
-    """With stream_output set (-v), output is not captured."""
+def test_stream_output_tees_into_log(capsys) -> None:
+    """With stream_output set (-v), output is shown live and still logged."""
     manager = Dummy()
     manager.stream_output = True
-    with patch("one_updater.package_managers.base.subprocess.run") as run:
-        assert manager.run_command(["x"]) is True
-    assert "capture_output" not in run.call_args.kwargs
+    assert manager.run_command([sys.executable, "-c", "print('live')"]) is True
+    assert "live" in capsys.readouterr().out
+    assert "live" in "\n".join(manager.output)
+
+
+def test_stream_output_failure_is_logged() -> None:
+    """A failing streamed command is False with its output and exit code logged."""
+    manager = Dummy()
+    manager.stream_output = True
+    code = "import sys; print('bad'); sys.exit(2)"
+    assert manager.run_command([sys.executable, "-c", code]) is False
+    joined = "\n".join(manager.output)
+    assert "bad" in joined and "exit code 2" in joined
 
 
 def test_run_command_with_output_returns_stdout() -> None:
