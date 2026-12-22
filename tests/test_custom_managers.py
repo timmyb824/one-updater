@@ -6,6 +6,7 @@ from unittest.mock import patch
 from one_updater.package_managers.basher import BasherManager
 from one_updater.package_managers.cargo import CargoManager
 from one_updater.package_managers.go import GoManager
+from one_updater.package_managers.helm import HelmManager
 from one_updater.package_managers.pip import PipManager
 
 
@@ -233,3 +234,41 @@ class TestGo:
         with patch.object(manager, "is_available", return_value=True):
             assert manager.is_package_installed("example.com/repo/cmd/tool") is True
             assert manager.is_package_installed("example.com/repo/other") is False
+
+
+class TestHelm:
+    """helm upgrades all installed plugins in one command."""
+
+    def test_updates_every_listed_plugin(self) -> None:
+        manager = HelmManager()
+        listing = (
+            "NAME\tVERSION\tDESCRIPTION\ndiff\t3.9\tdiff plugin\nsecrets\t4.5\ts\n"
+        )
+        with (
+            patch.object(
+                manager, "run_command_with_output", return_value=(True, listing, "")
+            ),
+            patch.object(manager, "run_command", return_value=True) as run,
+        ):
+            assert manager.upgrade() is True
+        run.assert_called_once_with(["helm", "plugin", "update", "diff", "secrets"])
+
+    def test_no_plugins_is_success(self) -> None:
+        manager = HelmManager()
+        with (
+            patch.object(
+                manager,
+                "run_command_with_output",
+                return_value=(True, "NAME\tVERSION\tDESCRIPTION\n", ""),
+            ),
+            patch.object(manager, "run_command") as run,
+        ):
+            assert manager.upgrade() is True
+        run.assert_not_called()
+
+    def test_list_failure_is_reported(self) -> None:
+        manager = HelmManager()
+        with patch.object(
+            manager, "run_command_with_output", return_value=(False, "", "")
+        ):
+            assert manager.upgrade() is False
