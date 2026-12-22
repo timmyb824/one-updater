@@ -1,135 +1,77 @@
-import logging
+"""Base class for all package managers."""
+
+import shutil
 import subprocess
-import sys
-from abc import ABC, abstractmethod
-from typing import Optional
+from typing import ClassVar, Optional
 
 
-class PackageManager(ABC):
-    """Base class for all package managers."""
+class PackageManager:
+    """A package manager that can be detected, upgraded, and optionally exported.
 
-    def __init__(self, config: dict):
-        """Initialize the package manager with its configuration."""
-        self.config = config
-        self.enabled = config.get("enabled", True)
-        self.commands = config.get("commands", {})
-        self.verbose = config.get("verbose", False)
-        self._status = config.get("status")  # Status object for progress display
+    Subclasses set ``name``, ``binary`` and ``upgrade_commands``. Override
+    ``upgrade`` only when upgrading needs real logic. Override
+    ``list_packages``/``install_package``/``is_package_installed`` to support
+    export/import.
+    """
+
+    name: ClassVar[str]
+    binary: ClassVar[str]
+    upgrade_commands: ClassVar[list[list[str]]] = []
+    # True for managers that may prompt for a password (sudo, brew casks).
+    interactive: ClassVar[bool] = False
+
+    def __init__(self) -> None:
+        """Create a manager with an empty output log."""
+        self.output: list[str] = []
+        self.stream_output = False
+
+    def is_available(self) -> bool:
+        """Return True if this manager's binary is on PATH."""
+        return shutil.which(self.binary) is not None
 
     def run_command(self, command: list[str]) -> bool:
-        """Run a command and return True if it succeeded."""
+        """Run a command, record its output in ``self.output``, return success."""
         if not command:
             return True
-
+        self.output.append(f"$ {' '.join(command)}")
+        passthrough = self.interactive or self.stream_output or command[0] == "sudo"
         try:
-            if self.verbose:
-                logging.info(f"Running command: {' '.join(command)}")
-
-            # Check if this is a sudo command that might need password input
-            needs_terminal = command[0] == "sudo"
-
-            if needs_terminal and self._status:
-                # Pause the status spinner for sudo commands
-                self._status.stop()
-
-            if needs_terminal:
-                # For sudo commands, connect directly to the terminal
-                result = subprocess.run(
-                    command,
-                    stdin=sys.stdin,
-                    stdout=sys.stdout,
-                    stderr=sys.stderr,
-                    check=True,
-                )
+            if passthrough:
+                subprocess.run(command, check=True)
             else:
-                # For non-sudo commands, we can capture output
                 result = subprocess.run(
-                    command,
-                    capture_output=True,
-                    text=True,
-                    check=True,
+                    command, capture_output=True, text=True, check=True
                 )
-                if result.stdout:
-                    logging.debug(
-                        f"INFO - stdout from {' '.join(command)}:\n{result.stdout}"
-                    )
-
-            if needs_terminal and self._status:
-                # Resume the status spinner after sudo command
-                self._status.start()
-
+                self.output.extend(filter(None, [result.stdout, result.stderr]))
             return True
-        except subprocess.CalledProcessError as e:
-            if self.verbose:
-                logging.error(f"Command failed with exit code {e.returncode}")
-                if hasattr(e, "stdout") and e.stdout:
-                    logging.error(f"stdout: {e.stdout}")
-                if hasattr(e, "stderr") and e.stderr:
-                    logging.error(f"stderr: {e.stderr}")
-            if hasattr(e, "stdout") and e.stdout:
-                logging.error(f"ERROR - stdout from {' '.join(command)}:\n{e.stdout}")
-            if hasattr(e, "stderr") and e.stderr:
-                logging.error(f"ERROR - stderr from {' '.join(command)}:\n{e.stderr}")
-
-            if needs_terminal and self._status:
-                # Resume the status spinner after error
-                self._status.start()
-
+        except subprocess.CalledProcessError as exc:
+            if not passthrough:
+                self.output.extend(filter(None, [exc.stdout, exc.stderr]))
+            self.output.append(f"exit code {exc.returncode}")
             return False
         except FileNotFoundError:
-            logging.error(f"Command not found: {command[0]}")
+            self.output.append(f"command not found: {command[0]}")
             return False
 
     def run_command_with_output(
         self, command: list[str]
     ) -> tuple[bool, Optional[str], Optional[str]]:
-        """Run a command and return success status and output."""
+        """Run a read-only command and return ``(ok, stdout, stderr)``."""
         try:
-            result = subprocess.run(
-                command,
-                capture_output=True,
-                text=True,
-                check=True,
-            )
+            result = subprocess.run(command, capture_output=True, text=True, check=True)
             return True, result.stdout, result.stderr
-        except subprocess.CalledProcessError as e:
-            return False, e.stdout, e.stderr
+        except subprocess.CalledProcessError as exc:
+            return False, exc.stdout, exc.stderr
         except FileNotFoundError:
-            logging.error(f"Command not found: {command[0]}")
-            return False, "", ""
+            return False, "", f"command not found: {command[0]}"
 
-    def _check_available(self, operation: str) -> bool:
-        """Check if package manager is available and log if not.
-
-        Args:
-            operation: Name of the operation being attempted (e.g., 'update', 'upgrade')
-
-        Returns:
-            bool: True if available, False if not
-        """
-        if not self.is_available():
-            manager_name = self.__class__.__name__.replace("Manager", "").lower()
-            logging.info(f"{manager_name} is not available. Skipping {operation}.")
-            return False
-        return True
-
-    @abstractmethod
-    def is_available(self) -> bool:
-        """Check if this package manager is available on the system."""
-        pass
-
-    @abstractmethod
-    def update(self) -> bool:
-        """Update package lists/indices."""
-        pass
-
-    @abstractmethod
     def upgrade(self) -> bool:
-        """Upgrade installed packages."""
-        pass
+        """Run every upgrade command; True only if all of them succeeded."""
+        results = [self.run_command(command) for command in self.upgrade_commands]
+        return all(results)
 
     def list_packages(self) -> Optional[list[str]]:
-        """Return a list of installed package names, or None if unsupported."""
+        """Return installed package names, or None if unsupported."""
         return None
 
     def install_package(self, _name: str) -> bool:
@@ -137,18 +79,13 @@ class PackageManager(ABC):
         return False
 
     def is_package_installed(self, _name: str) -> bool:
-        """Check whether a package is already installed.
-
-        Returns False if unsupported.
-        """
+        """Check whether a package is already installed (False if unsupported)."""
         return False
 
     def list_managed_binaries(self) -> list[str]:
         """Return executable names this manager places in bin directories.
 
-        Used by ``scan_unmanaged_binaries`` to filter out binaries that are
-        managed by a package manager but whose package name differs from the
-        executable name (e.g. ``bin`` stores URLs but installs executables).
-        Defaults to an empty list; override when needed.
+        Used to filter binaries whose package name differs from the executable
+        name (e.g. ``bin`` stores URLs but installs executables).
         """
         return []
