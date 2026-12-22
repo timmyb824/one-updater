@@ -12,6 +12,13 @@ class GemManager(PackageManager):
     binary = "gem"
     upgrade_commands = [["gem", "update", "--system"], ["gem", "update"]]
 
+    def upgrade(self) -> bool:
+        """Upgrade all gems; fail if any did not install (gem still exits 0)."""
+        start = len(self.output)
+        ok = super().upgrade()
+        output = "\n".join(self.output[start:])
+        return ok and "ERROR:  Error installing " not in output
+
     def list_packages(self) -> Optional[list[str]]:
         """Return all locally installed gem names."""
         if not self.is_available():

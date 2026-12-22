@@ -12,14 +12,6 @@ class GoManager(PackageManager):
     name = "go"
     binary = "go"
 
-    # Known special cases where the install path differs from the module path
-    SPECIAL_CASES = {
-        "staticcheck": "honnef.co/go/tools/cmd/staticcheck",
-        "kube-linter": "golang.stackrox.io/kube-linter/cmd/kube-linter",
-        "yamlfmt": "github.com/google/yamlfmt/cmd/yamlfmt",
-        "bunster": "github.com/yassinebenaid/bunster/cmd/bunster",
-    }
-
     def _bin_dir(self) -> Optional[str]:
         """Return GOPATH/bin, or None if ``go env GOPATH`` fails."""
         ok, stdout, _ = self.run_command_with_output(["go", "env", "GOPATH"])
@@ -36,8 +28,12 @@ class GoManager(PackageManager):
             if not name.startswith(".") and os.path.isfile(os.path.join(bin_dir, name))
         )
 
-    def _module_path(self, binary_path: str) -> Optional[str]:
-        """Return the module path recorded in a Go binary, if any."""
+    def _package_path(self, binary_path: str) -> Optional[str]:
+        """Return the main package path recorded in a Go binary, if any.
+
+        This is the ``path`` line, not ``mod``: a module root such as
+        golang.org/x/tools is often not installable itself.
+        """
         ok, stdout, _ = self.run_command_with_output(
             ["go", "version", "-m", binary_path]
         )
@@ -47,46 +43,20 @@ class GoManager(PackageManager):
             (
                 line.strip().split("\t")[1]
                 for line in stdout.split("\n")
-                if line.strip().startswith("mod\t")
+                if line.strip().startswith("path\t")
             ),
             None,
         )
 
-    def _try_install_package(
-        self, binary: str, package_path: str, is_retry: bool = False
-    ) -> bool:
-        """Install ``package_path@latest``, retrying with common path variants."""
-        if binary in self.SPECIAL_CASES:
-            package_path = self.SPECIAL_CASES[binary]
-
+    def _try_install_package(self, package_path: str) -> bool:
+        """Install ``package_path@latest`` and record its output."""
         command = ["go", "install", f"{package_path}@latest"]
         ok, stdout, stderr = self.run_command_with_output(command)
         self.output.append(f"$ {' '.join(command)}")
         self.output.extend(filter(None, [stdout, stderr]))
-        if ok:
-            return True
-
-        stderr = (stderr or "").replace("\n", " ")
-        if not is_retry:
-            if "does not contain package" in stderr:
-                if "/cmd/" not in package_path:
-                    return self._try_install_package(
-                        binary, f"{package_path}/cmd/{binary}", True
-                    )
-                if package_path.endswith(f"/cmd/{binary}"):
-                    return self._try_install_package(
-                        binary, package_path.replace(f"/cmd/{binary}", ""), True
-                    )
-            elif (
-                "build constraints exclude all Go files" in stderr
-                and "tools" in package_path
-            ):
-                return self._try_install_package(
-                    binary, f"{package_path}/cmd/{binary}", True
-                )
-
-        self.output.append(f"Failed to install {package_path}: {stderr}")
-        return False
+        if not ok:
+            self.output.append(f"Failed to install {package_path}")
+        return ok
 
     def upgrade(self) -> bool:
         """Reinstall every binary in GOPATH/bin at its latest version."""
@@ -99,15 +69,12 @@ class GoManager(PackageManager):
 
         results = []
         for binary in self._installed_binaries(bin_dir):
-            if binary in self.SPECIAL_CASES:
-                module = binary
-            else:
-                module = self._module_path(os.path.join(bin_dir, binary)) or binary
-            results.append(self._try_install_package(binary, module))
+            package = self._package_path(os.path.join(bin_dir, binary)) or binary
+            results.append(self._try_install_package(package))
         return all(results)
 
     def list_packages(self) -> Optional[list[str]]:
-        """Return Go module paths for all binaries installed in GOPATH/bin."""
+        """Return Go package paths for all binaries installed in GOPATH/bin."""
         if not self.is_available():
             return None
         bin_dir = self._bin_dir()
@@ -116,18 +83,13 @@ class GoManager(PackageManager):
         if not os.path.isdir(bin_dir):
             return []
 
-        packages = []
-        for binary in self._installed_binaries(bin_dir):
-            if binary in self.SPECIAL_CASES:
-                packages.append(self.SPECIAL_CASES[binary])
-            else:
-                packages.append(
-                    self._module_path(os.path.join(bin_dir, binary)) or binary
-                )
-        return packages
+        return [
+            self._package_path(os.path.join(bin_dir, binary)) or binary
+            for binary in self._installed_binaries(bin_dir)
+        ]
 
     def install_package(self, name: str) -> bool:
-        """Install a Go package by module path using go install."""
+        """Install a Go package by package path using go install."""
         if not self.is_available():
             return False
         return self.run_command(["go", "install", f"{name}@latest"])
