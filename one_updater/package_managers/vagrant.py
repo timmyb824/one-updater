@@ -6,22 +6,11 @@ from .base import PackageManager
 
 
 class VagrantPluginManager(PackageManager):
-    """Manager for vagrant packages."""
+    """Manager for vagrant plugins."""
 
-    def is_available(self) -> bool:
-        """Check if vagrant is available."""
-        return self.run_command(["which", "vagrant"])
-
-    def update(self) -> bool:
-        if not self.is_available():
-            return False
-        return self.run_command(["vagrant", "plugin", "update"])
-
-    def upgrade(self) -> bool:
-        """Upgrade vagrant plugins."""
-        if not self.is_available():
-            return False
-        return self.run_command(["vagrant", "plugin", "update"])
+    name = "vagrant"
+    binary = "vagrant"
+    upgrade_commands = [["vagrant", "plugin", "update"]]
 
     def list_packages(self) -> Optional[list[str]]:
         """Return all installed vagrant plugin names."""
