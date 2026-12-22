@@ -74,11 +74,11 @@ class PackageManager:
         """Return installed package names, or None if unsupported."""
         return None
 
-    def install_package(self, _name: str) -> bool:
+    def install_package(self, name: str) -> bool:
         """Install a single package by name. Returns False if unsupported."""
         return False
 
-    def is_package_installed(self, _name: str) -> bool:
+    def is_package_installed(self, name: str) -> bool:
         """Check whether a package is already installed (False if unsupported)."""
         return False
 
