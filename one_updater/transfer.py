@@ -191,6 +191,14 @@ def import_packages(
             )
             continue
 
+        # A leading "-" would be parsed as a flag by the package manager.
+        if flagged := [pkg for pkg in packages if pkg.startswith("-")]:
+            status_console.print(
+                f"[red]Error: package list for '{name}' contains names that look "
+                f"like flags: {flagged}[/red]"
+            )
+            continue
+
         manager = PackageManagerRegistry.get_manager(name)
         if not manager.is_available():
             status_console.print(f"[yellow]! {name} not installed, skipping[/yellow]")

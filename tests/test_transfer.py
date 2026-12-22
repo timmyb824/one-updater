@@ -217,6 +217,14 @@ class TestImportPackages:
         pm.install_package.assert_not_called()
         assert "non-string" in capsys.readouterr().err
 
+    def test_flag_like_names_are_rejected(self, tmp_path, capsys) -> None:
+        """A name starting with '-' must never reach the package manager."""
+        pm = _make_pm(True, [])
+        with _patch_registry(pm):
+            import_packages(self._write(tmp_path, {"pip": ["ok", "--index-url=x"]}))
+        pm.install_package.assert_not_called()
+        assert "look like flags" in capsys.readouterr().err
+
     def test_file_not_found_raises(self, tmp_path) -> None:
         with pytest.raises(PackageImportError, match="File not found"):
             import_packages(str(tmp_path / "missing.yaml"))
