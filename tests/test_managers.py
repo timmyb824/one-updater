@@ -398,6 +398,7 @@ class TestBinMethods:
         ("Done updating /usr/local/bin/x to 1.2.0", True),
         ("Error while fetching https://example.com/x: 404", False),
         ("Error while getting latest version of /x: rate limited", False),
+        ("release notes: Error while parsing is now fixed", True),
     ],
 )
 def test_bin_upgrade_fails_when_bin_skips_a_binary(line: str, expected: bool) -> None:

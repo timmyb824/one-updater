@@ -5,6 +5,12 @@ import os
 
 from .base import PackageManager
 
+# Warnings bin's cmd/update.go logs for each binary it skips.
+SKIPPED_BINARY_MESSAGES = (
+    "Error while fetching ",
+    "Error while getting latest version of ",
+)
+
 
 class BinManager(PackageManager):
     """Manager for binaries installed with bin (https://github.com/marcosnils/bin)."""
@@ -17,8 +23,8 @@ class BinManager(PackageManager):
         """Upgrade all binaries; fail if bin skipped any (it still exits 0)."""
         start = len(self.output)
         ok = super().upgrade()
-        # Matches the warning text in bin's cmd/update.go.
-        return ok and not any("Error while " in line for line in self.output[start:])
+        output = "\n".join(self.output[start:])
+        return ok and not any(message in output for message in SKIPPED_BINARY_MESSAGES)
 
     @staticmethod
     def _parse_bin_ls(stdout: str) -> list[dict[str, str]]:
