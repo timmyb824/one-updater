@@ -41,12 +41,13 @@ Rules:
 ```
 one_updater/
   cli.py        argparse + dispatch only
-  ui.py         rich live line + summary table
+  runner.py     runs upgrades, returns Result objects
+  ui.py         summary table + run log
   transfer.py   export / import
-  managers/
-    base.py     PackageManager base + run() helper + Result
-    registry.py plain list of manager classes, detection via shutil.which
-    <one module per manager, or grouped where trivial>
+  package_managers/   (directory name kept to avoid rename churn)
+    base.py     PackageManager base + run_command helpers
+    registry.py plain list of manager classes, selection + validation
+    <one module per manager>
 ```
 
 `PackageManager` base:
@@ -101,12 +102,21 @@ Exact upgrade/list/install commands for the five new managers are unverified and
 
 ## Migration
 
-- Released as 2.0 (breaking). Commit uses `!` or a `BREAKING CHANGE:` footer so semantic-release bumps the major.
-- README and CHANGELOG state that the config file is removed and how `-o`/`-x` replace it.
-- Remove `black`, `isort`, `autopep8` from dev deps in favor of `ruff` per repo tooling, if CI allows.
+- Released as 2.0 (breaking). The final commit uses `feat!:` plus a `BREAKING CHANGE:` footer so semantic-release bumps the major and writes the CHANGELOG entry (CHANGELOG.md is generated; do not edit it by hand).
+- README states that the config file is removed and how `-o`/`-x` replace it.
+- black/isort stay for now (CI runs `black --check`). The ruff migration is a separate `chore:` commit, out of scope.
 
 ## Risks
 
 - Large diff touching every manager module; mitigated by the parametrized test.
 - Windows `winget` support is untested locally (macOS dev machine).
 - `bin`, `go`, and `pip` have the most custom logic and the highest regression risk.
+
+## Decisions made during planning
+
+- Multi-step managers run every step and fail if any step failed (they do not stop at the first failure).
+- `cargo` no longer runs `rustup update`; `rustup` is its own manager. `uv self update` is dropped (fails for brew-installed uv). `dnf` runs `sudo dnf upgrade -y` only; `pacman` runs `sudo pacman -Syu --noconfirm`.
+- Managers that need a password prompt (`sudo ...`, brew) have `interactive = True` and inherit the terminal; everything else is captured to the log and shown in a spinner.
+- Export progress lines go to stderr so `one-updater export > file.yaml` stays clean YAML on stdout.
+- `export -m X` errors if X is unknown, not export-capable, or not installed.
+- The new managers are upgrade-only (no export/import).
