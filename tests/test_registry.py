@@ -22,7 +22,7 @@ EXPECTED_EXPORT_SUPPORTED = {
 # Managers whose upgrade is just a list of commands.
 DECLARATIVE_UPGRADES = {
     "apt": [["sudo", "apt-get", "update"], ["sudo", "apt-get", "upgrade", "-y"]],
-    "bin": [["bin", "update"]],
+    "bin": [["bin", "update", "--yes", "--continue-on-error"]],
     "brew": [["brew", "update"], ["brew", "upgrade"]],
     "bun": [["bun", "upgrade"], ["bun", "update", "-g"]],
     "dnf": [["sudo", "dnf", "upgrade", "-y"]],

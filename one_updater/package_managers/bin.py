@@ -11,7 +11,14 @@ class BinManager(PackageManager):
 
     name = "bin"
     binary = "bin"
-    upgrade_commands = [["bin", "update"]]
+    upgrade_commands = [["bin", "update", "--yes", "--continue-on-error"]]
+
+    def upgrade(self) -> bool:
+        """Upgrade all binaries; fail if bin skipped any (it still exits 0)."""
+        start = len(self.output)
+        ok = super().upgrade()
+        # Matches the warning text in bin's cmd/update.go.
+        return ok and not any("Error while " in line for line in self.output[start:])
 
     @staticmethod
     def _parse_bin_ls(stdout: str) -> list[dict[str, str]]:
