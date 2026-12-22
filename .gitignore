@@ -8,3 +8,4 @@ one_updater.egg-info/
 dist/
 .vagrant/
 Vagrantfile
+.serena/

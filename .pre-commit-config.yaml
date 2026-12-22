@@ -4,14 +4,6 @@ repos:
     hooks:
     -   id: pre-commit-update
 
--   repo: https://github.com/sourcery-ai/sourcery
-    rev: v1.46.0
-    hooks:
-    -   id: sourcery
-        # * review only changed lines:
-        # * omit the summary
-        args: [--diff=git diff HEAD, --no-summary, one_updater/]
-
 -   repo: https://github.com/psf/black
     rev: 26.12.0
     hooks:

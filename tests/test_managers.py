@@ -2,6 +2,8 @@
 
 from unittest.mock import patch
 
+import pytest
+
 from one_updater.package_managers.bin import BinManager
 from one_updater.package_managers.brew import HomebrewManager
 from one_updater.package_managers.cargo import CargoManager
@@ -388,3 +390,24 @@ class TestBinMethods:
         ):
             result = mgr.list_managed_binaries()
         assert result == ["my tool"]
+
+
+@pytest.mark.parametrize(
+    "line, expected",
+    [
+        ("Done updating /usr/local/bin/x to 1.2.0", True),
+        ("Error while fetching https://example.com/x: 404", False),
+        ("Error while getting latest version of /x: rate limited", False),
+        ("release notes: Error while parsing is now fixed", True),
+    ],
+)
+def test_bin_upgrade_fails_when_bin_skips_a_binary(line: str, expected: bool) -> None:
+    """bin exits 0 with --continue-on-error, so failures show only in output."""
+    manager = BinManager()
+
+    def fake_run_command(command: list[str]) -> bool:
+        manager.output.append(line)
+        return True
+
+    with patch.object(manager, "run_command", side_effect=fake_run_command):
+        assert manager.upgrade() is expected
